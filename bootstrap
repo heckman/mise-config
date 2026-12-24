@@ -74,4 +74,4 @@ else
 fi
 
 # Put everything else in place, overwriting existing files
-"$MISE_BIN" bootstrap --force
+"$MISE_BIN" bootstrap --force --yes
