@@ -17,7 +17,7 @@ then
 	MISSING="$MISSING xcode-cli-tools"
 fi
 # Our installer needs all of these
-for cmd in curl git ssh ssh-keyscan grep tar awk
+for cmd in curl git ssh ssh-keyscan grep tar awk sed tr hostname zsh
 do
 	command -v "$cmd" >/dev/null 2>&1 || MISSING="$MISSING $cmd"
 done

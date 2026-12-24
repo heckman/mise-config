@@ -9,17 +9,25 @@ This repository manages global tool versions, environment settings, repository c
 Bootstrap a fresh macOS or Linux machine with `mise`, dotfiles, repositories, and development tools.
 
 ### 1. Dependencies
-- **macOS:** Install Xcode Command Line Tools:
+* **macOS:** Install Xcode Command Line Tools:
   ```sh
   xcode-select --install
   ```
-- **Linux:** Ensure `curl`, `git`, `ssh`, `grep`, `tar`, `awk`, and `sha256sum` (or `shasum`) are installed.
+* **Linux:** Ensure `ca-certificates`, `curl`, `git`, `ssh`, `ssh-keyscan`, `grep`, `tar`, `awk`, `sed`, `tr`, `hostname`, and `sha256sum` (or `shasum`) are installed.
+* **Ubuntu / Debian:**
+  ```sh
+  sudo apt-get update && sudo apt-get install \
+      -y --no-install-recommends \
+      ca-certificates curl git openssh-client \
+      grep tar mawk sed coreutils hostname
+  ```
 
 ### 2. Credentials
 Create `~/.ssh` and add your credentials before running the script:
 
-- `~/.ssh/id_ed25519` — a private SSH key registered with GitHub.
-- `~/.ssh/tokens` — exporting a GitHub Personal Access Token (avoids GitHub API rate limits):
+- `~/.ssh/id_ed25519`: a private SSH key registered with GitHub,
+  which is only required if cloning private repositories.
+- `~/.ssh/tokens`, which should export a GitHub Personal Access Token to avoid GitHub API rate limits:
   ```sh
   export GITHUB_TOKEN="ghp_yourtokenhere"
   ```
