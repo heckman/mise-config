@@ -58,7 +58,7 @@ grep -Fq "github.com" "$SSH_DIR/known_hosts" 2>/dev/null || {
 export PATH="$HOME/.local/share/mise/shims:$HOME/.local/bin:$PATH"
 
 # Clone mise config repo and link it to ~/.config/mise
-"$MISE_BIN" bootstrap \
+"$MISE_BIN" bootstrap --yes --force-dotfiles \
 	--from "$REPO_URL" \
 	--from-dir "$REPO_DIR" \
 	--config-dir .
@@ -74,4 +74,4 @@ else
 fi
 
 # Put everything else in place, overwriting existing files
-"$MISE_BIN" bootstrap --force-dotfiles --yes
+"$MISE_BIN" bootstrap --yes --force-dotfiles
