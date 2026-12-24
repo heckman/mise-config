@@ -1,0 +1,5 @@
+[bootstrap.repos]
+"~/repos/txq" = { url = "git@github.com:heckman/txq.git" }
+
+[dotfiles]
+"~/.local" = { source = "~/repos/txq/dist", mode = "symlink-each" }

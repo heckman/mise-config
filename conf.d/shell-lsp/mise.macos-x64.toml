@@ -1,0 +1,4 @@
+[tools]
+"github:stubbedev/shell-lsp" = false
+go = "latest"
+"go:github.com/stubbedev/shell-lsp" = "latest"
