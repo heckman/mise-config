@@ -1,3 +1,6 @@
+[bootstrap.packages]
+zsh = "latest"
+
 [bootstrap.repos]
 "~/repos/zsh-config" = { url = "git@github.com:heckman/zsh-config.git" }
 
