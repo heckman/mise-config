@@ -1,2 +1,2 @@
 [settings.system_packages]
-prefer = ["macports", "brew"]
+prefer = ["brew"]

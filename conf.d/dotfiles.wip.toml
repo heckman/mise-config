@@ -1,5 +1,0 @@
-[bootstrap.repos]
-"~/repos/dotfiles" = { url = "git@github.com:heckman/dotfiles.git" }
-
-[dotfiles]
-"~" = { source = "~/repos/dotfiles", mode = "symlink-each", exclude = [".git", "README*", "LICENSE*"] }

@@ -1,2 +1,8 @@
 auto_env = true
 env_conf_d = true
+
+[env_sets]
+ubuntu = ["linux", "ubuntu"]
+debian = ["linux", "debian"]
+fedora = ["linux", "fedora"]
+arch   = ["linux", "arch"]

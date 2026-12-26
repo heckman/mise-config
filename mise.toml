@@ -1,2 +1,0 @@
-[dotfiles]
-"~/.config/mise" = { source = ".", mode = "symlink" }

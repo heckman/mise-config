@@ -1,77 +1,132 @@
 #!/bin/sh
 set -eu
 
-SSH_DIR="$HOME/.ssh"
-TOKENS_FILE="$SSH_DIR/tokens"
-PRIVATE_KEY="$SSH_DIR/id_ed25519"
-MISE_BIN="$HOME/.local/bin/mise"
-MISE_INSTALLER="https://mise.run"
-REPO_URL="${REPO_URL:-git@github.com:heckman/mise-config.git}"
-REPO_DIR="${REPO_DIR:-$HOME/repos/mise-config}"
+REPO_URL="https://github.com<your-user>/mise-config.git"
+CONFIG_DIR="$HOME/.config/mise"
+REPO_LINK="$HOME/repos/mise-config"
 
-# Check all required commands and collect any missing ones before exiting
-MISSING=""
-# On MacOS we need the xcode tools
-if [ "$(uname -s)" = "Darwin" ] && ! xcode-select -p >/dev/null 2>&1
+# 1. Install mise if not already present
+export PATH="$HOME/.local/bin:$PATH"
+if ! command -v mise >/dev/null 2>&1
 then
-	MISSING="$MISSING xcode-cli-tools"
+	curl -fsSL https://mise.run | sh
 fi
-# Our installer needs all of these
-for cmd in curl git ssh ssh-keyscan grep tar awk sed tr hostname zsh
-do
-	command -v "$cmd" >/dev/null 2>&1 || MISSING="$MISSING $cmd"
-done
-# Either shasum or sha256sum will suffice
-command -v shasum >/dev/null 2>&1 || command -v sha256sum >/dev/null 2>&1 || {
-	MISSING="$MISSING shasum|sha256sum"
-}
-[ -z "$MISSING" ] || {
-	printf 'Missing required dependencies:%s\n' "$MISSING" >&2
-	exit 1
-}
 
-# Verify ~/.ssh, tokens file, and private key exist
-[ -f "$TOKENS_FILE" ] && [ -f "$PRIVATE_KEY" ] || {
-	printf 'Missing required credentials in %s\n' "$SSH_DIR" >&2
-	exit 1
-}
-
-# Enforce strict permissions and trust GitHub's SSH host key
-chmod 700 "$SSH_DIR"
-chmod 600 "$TOKENS_FILE" "$PRIVATE_KEY"
-
-grep -Fq "github.com" "$SSH_DIR/known_hosts" 2>/dev/null || {
-	ssh-keyscan -t ed25519 github.com >> "$SSH_DIR/known_hosts" 2>/dev/null
-	chmod 600 "$SSH_DIR/known_hosts"
-}
-
-# Load github token to prevent throttling
-. "$TOKENS_FILE"
-
-# Install the standalone mise binary into ~/.local/bin if missing
-[ -x "$MISE_BIN" ] || {
-	mkdir -p "$HOME/.local/bin"
-	curl -fsSL "$MISE_INSTALLER" | MISE_INSTALL_PATH="$MISE_BIN" sh
-}
-
-# Ensure ~/.local/bin and mise shims are in PATH for this session
-export PATH="$HOME/.local/share/mise/shims:$HOME/.local/bin:$PATH"
-
-# Clone mise config repo and link it to ~/.config/mise
-"$MISE_BIN" bootstrap --yes --force-dotfiles \
-	--from "$REPO_URL" \
-	--from-dir "$REPO_DIR" \
-	--config-dir .
-
-# Seed normalized hostname if miserc.local.toml doesn't exist yet
-MISERC_LOCAL="$HOME/.config/mise/miserc.local.toml"
-HOST_ENV=$(hostname -s | sed 's/-[0-9][0-9]*$//' | tr '[:upper:]' '[:lower:]')
-if [ ! -f "$MISERC_LOCAL" ]
+# 2. Detect OS/distro ID and lowercase it (e.g., "ubuntu", "darwin")
+if [ -f /etc/os-release ]
 then
-	printf 'env = ["%s"]\n' "$HOST_ENV" > "$MISERC_LOCAL"
+	DISTRO=$(. /etc/os-release && printf '%s' "$ID")
 else
-	printf 'Warning: %s already exists; ensure "%s" is included in env = [...]\n' "$MISERC_LOCAL" "$HOST_ENV" >&2
+	DISTRO=$(uname -s)
+fi
+DISTRO=$(printf '%s' "$DISTRO" | tr '[:upper:]' '[:lower:]')
+
+# 2b. On macOS, install Xcode Command Line Tools headlessly so git is ready for --adopt
+if [ "$DISTRO" = "darwin" ] && ! xcode-select -p >/dev/null 2>&1
+then
+	touch /tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress
+	CLT_PKG=$(softwareupdate -l \
+		| grep -B 1 -E 'Command Line Tools' \
+		| awk -F'*' '/^ *\*/ {print $2}' \
+		| sed -e 's/^ *Label: //' -e 's/^ *//' \
+		| sort -V \
+		| tail -n 1)
+	if [ -n "$CLT_PKG" ]
+	then
+		sudo softwareupdate -i "$CLT_PKG" --verbose
+	else
+		xcode-select --install
+	fi
+	rm -f /tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress
 fi
 
-# Put everything else in place, overwriting existing files
-"$MISE_BIN" bootstrap --yes --force-dotfiles
+# 3. Get short hostname, strip domain suffix (.local), remove trailing -<digits>, and lowercase
+RAW_HOST=$(hostname -s 2>/dev/null || uname -n)
+RAW_HOST="${RAW_HOST%%.*}"
+CLEAN_HOST=$(printf '%s' "$RAW_HOST" | sed 's/\(-[0-9][0-9]*\)*$//' | tr '[:upper:]' '[:lower:]')
+
+# 4. Adopt the repo into ~/.config/mise and expose a symlink in ~/repos
+if [ ! -d "$CONFIG_DIR/.git" ]
+then
+	mise bootstrap --adopt "$REPO_URL" --skip packages,tools,task
+fi
+
+mkdir -p "$(dirname "$REPO_LINK")"
+if [ ! -e "$REPO_LINK" ] && [ ! -L "$REPO_LINK" ]
+then
+	ln -s "$CONFIG_DIR" "$REPO_LINK"
+fi
+
+# 5. Idempotently merge $DISTRO and $CLEAN_HOST into `env = [...]` in miserc.local.toml
+MISERC_LOCAL="$CONFIG_DIR/miserc.local.toml"
+
+if [ -f "$MISERC_LOCAL" ]
+then
+	TMP_FILE=$(mktemp "${MISERC_LOCAL}.XXXXXX")
+	awk -v distro="$DISTRO" -v host="$CLEAN_HOST" '
+	function add_item(val) {
+		if (val != "" && !(val in seen)) {
+			seen[val] = 1
+			items[++count] = val
+		}
+	}
+	function parse_items(str,    n, arr, i, item) {
+		n = split(str, arr, ",")
+		for (i = 1; i <= n; i++) {
+			item = arr[i]
+			gsub(/^[[:space:]"\047]+|[[:space:]"\047]+$/, "", item)
+			add_item(item)
+		}
+	}
+	BEGIN {
+		found = 0
+		in_env = 0
+		count = 0
+	}
+	!found && /^[[:space:]]*env[[:space:]]*=/ {
+		found = 1
+		in_env = 1
+		sub(/^[[:space:]]*env[[:space:]]*=[[:space:]]*\[/, "")
+		if (index($0, "]")) {
+			sub(/\].*$/, "")
+			parse_items($0)
+			in_env = 0
+		} else {
+			parse_items($0)
+		}
+		next
+	}
+	in_env {
+		if (index($0, "]")) {
+			sub(/\].*$/, "")
+			parse_items($0)
+			in_env = 0
+		} else {
+			parse_items($0)
+		}
+		next
+	}
+	{
+		lines[++line_count] = $0
+	}
+	END {
+		add_item(distro)
+		add_item(host)
+		out = "env = ["
+		for (i = 1; i <= count; i++) {
+			out = out (i > 1 ? ", " : "") "\"" items[i] "\""
+		}
+		out = out "]"
+		print out
+		for (i = 1; i <= line_count; i++) {
+			print lines[i]
+		}
+	}
+	' "$MISERC_LOCAL" > "$TMP_FILE"
+	mv "$TMP_FILE" "$MISERC_LOCAL"
+else
+	printf 'env = ["%s", "%s"]\n' "$DISTRO" "$CLEAN_HOST" > "$MISERC_LOCAL"
+fi
+
+# 6. Run the full bootstrap (loads conf.d/*, config.toml, config.<distro>.toml, config.<host>.toml)
+mise bootstrap
