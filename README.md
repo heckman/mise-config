@@ -36,6 +36,7 @@ Self-bootstrapping `mise` configuration that automatically detects the machine's
 curl -fsSL https://githubusercontent.com<your-user>/mise-config/main/bootstrap.sh | sh
 ```
 
+
 ### Private Repo (Clone First via SSH)
 ```sh
 git clone git@github.com:<your-user>/mise-config.git "\({XDG_CONFIG_HOME:-\)HOME/.config}/mise"
