@@ -3,11 +3,6 @@ set -eu
 cd "$HOME"
 export MISE_YES=1
 
-if [ -t 1 ] && [ -r /dev/tty ]
-then
-	exec </dev/tty
-fi
-
 REPO_URL="https://github.com/heckman/mise-config.git"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/mise"
 
