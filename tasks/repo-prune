@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+#MISE description="Remove unreferenced, git-clean repositories from MISE_REPOS_DIR"
+#USAGE flag "--dry-run" help="Preview unused repositories without deleting them"
+"""
+Put in ~/.config/mise/tasks/repo-prune to run as `mise run repo-prune`.
+Queries mise for active [bootstrap.repos] paths (full TOML 1.1.0 support),
+identifies unreferenced directories in MISE_REPOS_DIR, and removes clean ones
+(or previews removals with --dry-run).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+MISE_DATA_DIR = Path(
+    os.environ.get("MISE_DATA_DIR")
+    or Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "mise"
+)
+MISE_CONFIG_DIR = Path(
+    os.environ.get("MISE_CONFIG_DIR")
+    or Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "mise"
+)
+MISE_REPOS_DIR = Path(
+    os.environ.get("MISE_REPOS_DIR") or MISE_DATA_DIR / "repos"
+)
+
+
+def collect_active_repos() -> set[Path]:
+    """Query mise directly for all active [bootstrap.repos] paths (supports TOML 1.1.0)."""
+    res = subprocess.run(
+        ["mise", "bootstrap", "repos", "status", "--json"],
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode != 0:
+        raise RuntimeError(
+            f"Failed to query active repos from mise: {res.stderr.strip()}"
+        )
+
+    payload = json.loads(res.stdout or "{}")
+    active: set[Path] = set()
+    for entry in payload.get("repos", []):
+        raw_path = entry.get("path")
+        if raw_path:
+            active.add(Path(os.path.expanduser(raw_path)).resolve())
+
+    return active
+
+
+def git_dirty_reason(repo_dir: Path) -> str | None:
+    """Return a reason string if repo_dir has uncommitted/unpushed work, else None."""
+    if not (repo_dir / ".git").exists():
+        return "not a git repository"
+
+    res = subprocess.run(
+        ["git", "-C", str(repo_dir), "status", "--porcelain"],
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode != 0:
+        return "git status failed"
+    if res.stdout.strip():
+        return "has uncommitted or untracked changes"
+
+    ahead = subprocess.run(
+        ["git", "-C", str(repo_dir), "rev-list", "--count", "@{u}..HEAD"],
+        capture_output=True,
+        text=True,
+    )
+    if ahead.returncode == 0 and int(ahead.stdout.strip() or "0") > 0:
+        return f"has {ahead.stdout.strip()} unpushed commit(s)"
+
+    return None
+
+
+def main() -> int:
+    dry_run = "--dry-run" in sys.argv[1:]
+    if any(arg in ("-h", "--help") for arg in sys.argv[1:]):
+        print(
+            f"Usage: {Path(sys.argv[0]).name} [--dry-run]\n\n"
+            f"Removes unreferenced, git-clean directories in {MISE_REPOS_DIR}."
+        )
+        return 0
+
+    repos_root = Path(os.path.expanduser(str(MISE_REPOS_DIR)))
+    if not repos_root.is_dir():
+        return 0
+
+    active_repos = collect_active_repos()
+    active_repos.add(MISE_CONFIG_DIR.resolve())
+
+    candidates = sorted(
+        p for p in repos_root.iterdir()
+        if p.is_dir() and not p.is_symlink() and p.resolve() not in active_repos
+    )
+
+    if not candidates:
+        return 0
+
+    for repo_dir in candidates:
+        reason = git_dirty_reason(repo_dir)
+        if reason:
+            print(f"Skipping {repo_dir} ({reason})", file=sys.stderr)
+            continue
+
+        if dry_run:
+            print(
+                f"Unused repo (dry-run): {repo_dir} — run 'mise run repo-prune' or './bootstrap --prune' to remove",
+                file=sys.stderr,
+            )
+        else:
+            print(f"Removing unused repo: {repo_dir}", file=sys.stderr)
+            shutil.rmtree(repo_dir)
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

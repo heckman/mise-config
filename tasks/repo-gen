@@ -1,0 +1,281 @@
+#!/usr/bin/env python3
+#MISE description="Generate 400-repo-*.local.toml files and prune stale repo configs"
+#USAGE arg "[filename]" help="Repo list file (defaults to merging repos, repos.d/<env>; '-' for stdin)"
+"""
+Put in ~/.config/mise/tasks/repo-gen to run as `mise run repo-gen`.
+Generates 100-repo-<NAME>.local.toml files in ~/.config/mise/conf.d
+and prunes stale generated configs/symlinks.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import platform
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+
+# Defaults for URL generation
+REPO_URL_PREFIX = "git@github.com:heckman/"
+REPO_URL_SUFFIX = ".git"
+
+# System configuration (XDG + MISE_*_DIR aligned)
+MISE_DATA_DIR = Path(
+    os.environ.get("MISE_DATA_DIR")
+    or Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "mise"
+)
+MISE_CONFIG_DIR = Path(
+    os.environ.get("MISE_CONFIG_DIR")
+    or Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "mise"
+)
+MISE_REPOS_DIR = Path(
+    os.environ.get("MISE_REPOS_DIR") or MISE_DATA_DIR / "repos"
+)
+
+# Location of the repos files
+REPOS_LIST_DIR = MISE_CONFIG_DIR / "repos.d"
+REPOS_EXT = ""
+REPOS_BASE_FILE = MISE_CONFIG_DIR / "repos"
+REPOS_LOCAL_FILE = REPOS_LIST_DIR / f"local{REPOS_EXT}"
+
+# Naming for generated repo-loading TOML files & conf.d symlinks
+TOML_PREFIX = "400-repo-"
+TOML_SUFFIX = ".local.toml"  # ignored by git
+DIRLINK_SUFFIX = "~"         # ignored by git
+DIRLINK_PRIORITY = 400
+DIRLINK_MIDFIX = '-repo-'
+
+def usage() -> None:
+    prog = Path(sys.argv[0]).name
+    print(
+        f"""Usage: {prog} [FILENAME]
+
+Generates {TOML_PREFIX}<NAME>{TOML_SUFFIX} files in {MISE_CONFIG_DIR}/conf.d
+and prunes stale generated files no longer present in the repo list.
+
+If FILENAME is omitted, merges all existing files in order:
+  1. {REPOS_BASE_FILE}
+  2. {REPOS_LIST_DIR}/<env>{REPOS_EXT} (for every active mise env: macos, darwin, linux, ubuntu, <host>, dev, ...)
+  3. {REPOS_LOCAL_FILE} (overrides entries by NAME; use '!NAME' to exclude a repo)
+Set FILENAME to - to read from stdin.
+
+Line tokens (respecting shell quoting):
+  URL         Word containing ':' (default: {REPO_URL_PREFIX}<NAME>{REPO_URL_SUFFIX})
+  PATH        Word containing '/' or starting with '~' (default: {MISE_REPOS_DIR}/<NAME>)
+  PRIORITY    Digits-only load-order prefix (default: {DIRLINK_PRIORITY})
+  toml=DIR    Directory with mise.toml, relative to repo or absolute (default: .)
+  env=TAG,... Only include if at least one TAG is active (e.g. env=macos,darwin or env=ubuntu)
+  NAME        Identifier (inferred from PATH or URL basename if omitted; no '.' allowed)
+  !NAME       Exclude NAME from being generated
+"""
+    )
+
+def resolve_active_envs() -> list[str]:
+    """Query mise for all active environments (auto_env + MISE_ENV + miserc.local.toml)."""
+    envs: list[str] = []
+
+    # 1. Ask mise directly (captures auto_env macos/linux/arch + miserc.local.toml + MISE_ENV)
+    res = subprocess.run(
+        ["mise", "config", "--json"],
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode == 0 and res.stdout.strip():
+        try:
+            cfg = json.loads(res.stdout)
+            raw_env = cfg.get("env") or cfg.get("settings", {}).get("env")
+            if isinstance(raw_env, list):
+                envs.extend(str(e) for e in raw_env if e)
+            elif isinstance(raw_env, str) and raw_env:
+                envs.extend(e.strip() for e in raw_env.split(",") if e.strip())
+        except json.JSONDecodeError:
+            pass
+
+    # 2. Also merge MISE_ENV from process environment if present
+    env_var = os.environ.get("MISE_ENV", "").strip()
+    if env_var:
+        envs.extend(e.strip() for e in env_var.split(",") if e.strip())
+
+    # 3. Guarantee baseline OS tokens (macos/darwin vs linux) even before auto_env runs
+    sys_name = platform.system().lower()
+    if sys_name == "darwin":
+        envs.extend(["macos", "darwin"])
+    elif sys_name == "linux":
+        envs.append("linux")
+
+    # Deduplicate while preserving order
+    seen: set[str] = set()
+    ordered: list[str] = []
+    for e in envs:
+        if e not in seen:
+            seen.add(e)
+            ordered.append(e)
+    return ordered
+
+def toml_str(val: str) -> str:
+    escaped = val.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
+
+def parse_line(
+    raw_line: str,
+    active_env_set: set[str],
+    entries: dict[str, tuple[Path, str, Path, int]],
+) -> None:
+    stripped = raw_line.strip()
+    if not stripped or stripped.startswith("#"):
+        return
+
+    try:
+        tokens = shlex.split(stripped, comments=True)
+    except ValueError as err:
+        print(f"WARNING: skipping malformed line ({err}): {stripped}", file=sys.stderr)
+        return
+
+    if not tokens:
+        return
+
+    # Support '!name' to exclude a repo inherited from an earlier file
+    if len(tokens) == 1 and tokens[0].startswith("!"):
+        entries.pop(tokens[0][1:], None)
+        return
+
+    repo_url: str | None = None
+    repo_path_str: str | None = None
+    repo_name: str | None = None
+    toml_dir = "."
+    priority = DIRLINK_PRIORITY
+    required_envs: list[str] = []
+
+    for tok in tokens:
+        if ":" in tok:
+            repo_url = tok
+        elif tok.isdigit():
+            priority = int(tok)
+        elif tok.startswith("toml="):
+            toml_dir = tok.removeprefix("toml=")
+        elif tok.startswith("env="):
+            tags = tok.removeprefix("env=").split(",")
+            required_envs.extend(t.strip() for t in tags if t.strip())
+        elif "/" in tok or tok.startswith("~"):
+            repo_path_str = tok
+        else:
+            repo_name = tok
+
+    # Skip line if inline env= filter doesn't match any active environment
+    if required_envs and not any(tag in active_env_set for tag in required_envs):
+        return
+
+    if not repo_name and repo_path_str:
+        repo_name = Path(repo_path_str).name
+    if not repo_name and repo_url:
+        tail = repo_url.rstrip("/").rsplit("/", 1)[-1].rsplit(":", 1)[-1]
+        repo_name = tail.removesuffix(".git")
+
+    if not repo_name or "." in repo_name:
+        print(
+            f"WARNING: skipping invalid package definition: {stripped}",
+            file=sys.stderr,
+        )
+        return
+
+    if not repo_url:
+        repo_url = f"{REPO_URL_PREFIX}{repo_name}{REPO_URL_SUFFIX}"
+
+    if repo_path_str:
+        repo_path = Path(os.path.expanduser(repo_path_str))
+    else:
+        repo_path = Path(os.path.expanduser(str(MISE_REPOS_DIR))) / repo_name
+
+    if toml_dir.startswith(("~", "/")):
+        source = Path(os.path.expanduser(toml_dir))
+    else:
+        rel = toml_dir.removeprefix("./")
+        source = repo_path if rel in ("", ".") else repo_path / rel
+
+    entries[repo_name] = (repo_path, repo_url, source, priority)
+
+def write_and_prune(entries: dict[str, tuple[Path, str, Path, int]]) -> None:
+    conf_d = MISE_CONFIG_DIR / "conf.d"
+    conf_d.mkdir(parents=True, exist_ok=True)
+
+    active_tomls: set[Path] = set()
+    active_links: set[Path] = set()
+
+    for repo_name, (repo_path, repo_url, source, priority) in entries.items():
+        toml_file = conf_d / f"{TOML_PREFIX}{repo_name}{TOML_SUFFIX}"
+        dir_link = conf_d / f"{priority}{DIRLINK_MIDFIX}{repo_name}{DIRLINK_SUFFIX}"
+
+        active_tomls.add(toml_file)
+        active_links.add(dir_link)
+
+        content = (
+            f"[bootstrap.repos.{toml_str(str(repo_path))}]\n"
+            f"url = {toml_str(repo_url)}\n\n"
+            f"[dotfiles.{toml_str(str(dir_link))}]\n"
+            f"source = {toml_str(str(source))}\n"
+            f'mode = "symlink"\n'
+        )
+        toml_file.write_text(content, encoding="utf-8")
+
+    for f in conf_d.glob(f"{TOML_PREFIX}*{TOML_SUFFIX}"):
+        if f not in active_tomls:
+            print(f"Pruning stale config: {f.name}", file=sys.stderr)
+            f.unlink(missing_ok=True)
+
+    for link in conf_d.glob(f"*{DIRLINK_SUFFIX}"):
+        if link.is_symlink() and link not in active_links:
+            print(f"Pruning stale dirlink: {link.name}", file=sys.stderr)
+            link.unlink(missing_ok=True)
+
+def main() -> int:
+    arg = sys.argv[1] if len(sys.argv) > 1 else ""
+
+    if arg in ("-h", "--help"):
+        usage()
+        return 0
+
+    envs = resolve_active_envs()
+    active_env_set = set(envs)
+
+    lines: list[str] = []
+    if arg == "-":
+        lines = sys.stdin.read().splitlines()
+    elif arg:
+        src = Path(arg)
+        if not src.is_file():
+            print(f"File not found: {src}", file=sys.stderr)
+            return 1
+        lines = src.read_text(encoding="utf-8").splitlines()
+    else:
+        candidates = [REPOS_BASE_FILE]
+        for env_name in envs:
+            candidates.append(REPOS_LIST_DIR / f"{env_name}{REPOS_EXT}")
+        candidates.append(REPOS_LOCAL_FILE)
+
+        seen_paths: set[Path] = set()
+        sources: list[Path] = []
+        for p in candidates:
+            if p not in seen_paths and p.is_file():
+                seen_paths.add(p)
+                sources.append(p)
+
+        if not sources:
+            print(
+                f"No .repos files found ({REPOS_BASE_FILE.name} or {REPOS_LOCAL_FILE.name}); skipping.",
+                file=sys.stderr,
+            )
+            return 0
+        for src in sources:
+            lines.extend(src.read_text(encoding="utf-8").splitlines())
+
+    entries: dict[str, tuple[Path, str, Path, int]] = {}
+    for line in lines:
+        parse_line(line, active_env_set, entries)
+
+    write_and_prune(entries)
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())

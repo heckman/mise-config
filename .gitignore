@@ -1,2 +1,3 @@
 *.local.toml
 conf.d/*~
+repos.d/local

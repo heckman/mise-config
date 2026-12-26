@@ -1,5 +1,15 @@
 [tools]
-"github:stubbedev/shell-lsp" = "latest"
-
 uv = "latest"
-"pypi:beautysh" = "latest"
+"pypi:beautysh" = "latest"  # for formatting Zsh
+
+# shell-lsp is out language server for Zsh
+#
+# Prebuilt binary on Linux (both x64 and arm64) and ARM Mac
+"github:stubbedev/shell-lsp" = [
+  { version = "latest", os = ["linux"] },
+  { version = "latest", os = ["macos"], arch = ["arm64"] },
+]
+
+# Build from source via Go on Intel Mac only
+go = { version = "latest", os = ["macos"], arch = ["x64"] }
+"go:github.com/stubbedev/shell-lsp" = { version = "latest", os = ["macos"], arch = ["x64"] }

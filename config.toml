@@ -1,7 +1,6 @@
 [settings]
-# trusted_config_paths = ["~/repos"]
+trusted_config_paths = ["~/repos"]
 
-[bootstrap.packages]
-zsh = "latest"
-
-[tools]
+[tasks.sync]
+description = "Regenerate machine configs, update repos, and run full mise bootstrap"
+run = "~/.config/mise/bootstrap"

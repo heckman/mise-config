@@ -1,6 +1,11 @@
+# These are the basic tools I expect to find on every machine
+#
+# I prefer packages to [tool] installs because they come with
+# all the bells and whistles like completions and man pages
+
 [bootstrap.packages]
+
 rsync   = "latest"
-zsh     = "latest"
 eza     = "latest"
 ripgrep = "latest"
 tree    = "latest"
@@ -8,22 +13,21 @@ direnv  = "latest"
 jq      = "latest"
 gpg     = { version = "latest", names = { brew = "gnupg", macports = "gnupg2" } }
 
-# Network, TLS & SSH (resolved via settings.system_packages.prefer)
+# Network, TLS & SSH
 ca-certificates       = { version = "latest", names = { macports = "curl-ca-bundle" } }
 curl                  = "latest"
 git                   = "latest"
-
-openssh = { names = { apt = "openssh-client", dnf = "openssh-clients", pacman = "openssh" } }
-
+openssh = { version = "latest", names = { apt = "openssh-client", dnf = "openssh-clients", pacman = "openssh" } }
 
 # Archive & build helpers
 tar   = "latest"
-# unzip = "latest"
-# xz    = { version = "latest", names = { apt = "xz-utils" } }
-# cmake = "latest"
+unzip = "latest"
+xz    = { version = "latest", names = { apt = "xz-utils" } }
 
+
+# homebrew & macports install mikefarah/yq (go), not kislyuk/yq (python)
+yq = { version = "latest", env = "macos" }
 
 [tools]
-# For editing zsh
-# "cargo:yuys13/zshcs" = "latest"
-# "pypi:beautysh"      = "latest"
+# mikefarah/yq (go), `apt yq` would install kislyuk/yq (python)
+yq = { version = "latest", os = ["linux"] }

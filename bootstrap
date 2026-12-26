@@ -4,13 +4,26 @@ cd "$HOME"
 export MISE_YES=1
 
 REPO_URL="https://github.com/heckman/mise-config.git"
-CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/mise"
+
+CONFIG_DIR="${MISE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/mise}"
+MISE_DATA_DIR="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}"
+MISE_REPOS_DIR="${MISE_REPOS_DIR:-$MISE_DATA_DIR/repos}"
+export MISE_REPOS_DIR
+
+# Parse optional wrapper flags
+PRUNE=0
+for arg in "$@"
+do
+	case "$arg" in
+		--prune) PRUNE=1 ;;
+	esac
+done
 
 # 1. Install mise if not already present
 export PATH="$HOME/.local/bin:$PATH"
 if ! command -v mise >/dev/null 2>&1
 then
-	curl -fsSL "https://mise.run" | sh
+	curl -fsSL "https://mise.run" | MISE_INSTALL_HELP=0 sh
 fi
 
 # 2. Detect OS/distro ID and lowercase it (e.g., "ubuntu", "darwin")
@@ -25,20 +38,22 @@ DISTRO=$(printf '%s' "$DISTRO" | tr '[:upper:]' '[:lower:]')
 # 2b. On macOS, install Xcode Command Line Tools headlessly so git is ready for --adopt
 if [ "$DISTRO" = "darwin" ] && ! xcode-select -p >/dev/null 2>&1
 then
-	touch /tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress
+	CLT_FLAG="/tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress"
+	touch "$CLT_FLAG"
 	CLT_PKG=$(softwareupdate -l \
 		| grep -B 1 -E 'Command Line Tools' \
 		| awk -F'*' '/^ *\*/ {print $2}' \
 		| sed -e 's/^ *Label: //' -e 's/^ *//' \
 		| sort -V \
-		| tail -n 1)
+
+		| tail -n 1 || true)
 	if [ -n "$CLT_PKG" ]
 	then
-		sudo softwareupdate -i "$CLT_PKG" --verbose
+		sudo softwareupdate -i "$CLT_PKG" --verbose || rm -f "$CLT_FLAG"
 	else
-		xcode-select --install
+		xcode-select --install || true
 	fi
-	rm -f /tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress
+	rm -f "$CLT_FLAG"
 fi
 
 # 3. Get short hostname, strip domain suffix (.local), remove trailing -<digits>, and lowercase
@@ -53,12 +68,19 @@ then
 fi
 
 # 5. Idempotently merge $DISTRO and $CLEAN_HOST into `env = [...]` in miserc.local.toml
+mkdir -p "$CONFIG_DIR" "$CONFIG_DIR/conf.d"
 MISERC_LOCAL="$CONFIG_DIR/miserc.local.toml"
 
 if [ -f "$MISERC_LOCAL" ]
 then
 	TMP_FILE=$(mktemp "${MISERC_LOCAL}.XXXXXX")
+	trap 'rm -f "$TMP_FILE"' EXIT
+
 	awk -v distro="$DISTRO" -v host="$CLEAN_HOST" '
+	function strip_comment(str) {
+		sub(/[[:space:]]*#.*$/, "", str)
+		return str
+	}
 	function add_item(val) {
 		if (val != "" && !(val in seen)) {
 			seen[val] = 1
@@ -73,25 +95,45 @@ then
 			add_item(item)
 		}
 	}
+	function render_env(    i) {
+		if (count == 0) {
+			print "env = []"
+			return
+		}
+		print "env = ["
+		for (i = 1; i <= count; i++) {
+			print "  \"" items[i] "\","
+		}
+		print "]"
+	}
 	BEGIN {
 		found = 0
 		in_env = 0
 		count = 0
+		placeholder = "__MISE_ENV_PLACEHOLDER__"
 	}
 	!found && /^[[:space:]]*env[[:space:]]*=/ {
 		found = 1
-		in_env = 1
-		sub(/^[[:space:]]*env[[:space:]]*=[[:space:]]*\[/, "")
-		if (index($0, "]")) {
-			sub(/\].*$/, "")
-			parse_items($0)
-			in_env = 0
+		lines[++line_count] = placeholder
+		$0 = strip_comment($0)
+		sub(/^[[:space:]]*env[[:space:]]*=[[:space:]]*/, "")
+		if ($0 ~ /^\[/) {
+			sub(/^\[/, "")
+			in_env = 1
+			if (index($0, "]")) {
+				sub(/\].*$/, "")
+				parse_items($0)
+				in_env = 0
+			} else {
+				parse_items($0)
+			}
 		} else {
 			parse_items($0)
 		}
 		next
 	}
 	in_env {
+		$0 = strip_comment($0)
 		if (index($0, "]")) {
 			sub(/\].*$/, "")
 			parse_items($0)
@@ -107,23 +149,47 @@ then
 	END {
 		add_item(distro)
 		add_item(host)
-		out = "env = ["
-		for (i = 1; i <= count; i++) {
-			out = out (i > 1 ? ", " : "") "\"" items[i] "\""
+		if (!found) {
+			render_env()
 		}
-		out = out "]"
-		print out
 		for (i = 1; i <= line_count; i++) {
-			print lines[i]
+			if (lines[i] == placeholder) {
+				render_env()
+			} else {
+				print lines[i]
+			}
 		}
 	}
-	' "$MISERC_LOCAL" > "$TMP_FILE"
-	mv "$TMP_FILE" "$MISERC_LOCAL"
+	' "$MISERC_LOCAL" > "$TMP_FILE" && mv "$TMP_FILE" "$MISERC_LOCAL"
+	trap - EXIT
 else
-	printf 'env = ["%s", "%s"]\n' "$DISTRO" "$CLEAN_HOST" > "$MISERC_LOCAL"
+	printf 'env = [\n  "%s",\n  "%s",\n]\n' "$DISTRO" "$CLEAN_HOST" > "$MISERC_LOCAL"
 fi
 
-# 6. Run the full bootstrap (loads conf.d/*, config.toml, config.<distro>.toml, config.<host>.toml)
-mkdir -p "${XDG_DATA_HOME:-$HOME/.local/share}/mise/repos"
-mise bootstrap repos apply --yes
-mise bootstrap --yes
+# 6. Run repo-TOML generator & pruner tasks if executable
+if [ -x "$CONFIG_DIR/tasks/repo-gen" ]
+then
+	if ! command -v python3 >/dev/null 2>&1 && [ "$DISTRO" = "ubuntu" ]
+	then
+		sudo apt-get update && sudo apt-get install -y --no-install-recommends python3
+	fi
+	"$CONFIG_DIR/tasks/repo-gen"
+fi
+
+# Always clean up dangling symlinks in conf.d
+find "$CONFIG_DIR/conf.d" -maxdepth 1 -type l ! -exec test -e {} \; -delete
+
+if [ -x "$CONFIG_DIR/tasks/repo-prune" ] && command -v python3 >/dev/null 2>&1
+then
+	if [ "$PRUNE" -eq 1 ]
+	then
+		"$CONFIG_DIR/tasks/repo-prune"
+	else
+		"$CONFIG_DIR/tasks/repo-prune" --dry-run
+	fi
+fi
+
+# 7. Update & link repos into conf.d first, then run the full bootstrap pass
+mkdir -p "$MISE_REPOS_DIR"
+mise bootstrap repos update --skip-dirty --yes
+exec mise bootstrap --update --skip-dirty --yes

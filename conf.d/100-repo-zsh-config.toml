@@ -1,8 +1,0 @@
-[bootstrap.repos]
-"~/.local/share/mise/repos/zsh-config" = { url = "git@github.com:heckman/zsh-config.git" }
-
-[dotfiles]
-"~/.config/mise/conf.d/400-zsh-config~" = {
-    source = "~/.local/share/mise/repos/zsh-config",
-    mode = "symlink"
-}
