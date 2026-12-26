@@ -1,6 +1,7 @@
 [bootstrap.packages]
 zsh = "latest"
 
+[bootstrap.hooks]
 # change user login shell to zsh
 post-packages = """
 ZSH_BIN=$(command -v zsh || true) || exit 0
