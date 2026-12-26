@@ -33,14 +33,7 @@ Self-bootstrapping `mise` configuration that automatically detects the machine's
 
 ### Public Repo (One-Line Install)
 ```sh
-curl -fsSL https://githubusercontent.com<your-user>/mise-config/main/bootstrap.sh | sh
-```
-
-
-### Private Repo (Clone First via SSH)
-```sh
-git clone git@github.com:<your-user>/mise-config.git "\({XDG_CONFIG_HOME:-\)HOME/.config}/mise"
-"\({XDG_CONFIG_HOME:-\)HOME/.config}/mise/bootstrap.sh"
+curl -fsSL https://raw.githubusercontent.com/heckman/mise-config/main/bootstrap | sh
 ```
 
 ### Updating an Existing Machine

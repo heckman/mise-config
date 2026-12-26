@@ -122,4 +122,5 @@ else
 fi
 
 # 6. Run the full bootstrap (loads conf.d/*, config.toml, config.<distro>.toml, config.<host>.toml)
+mkdir -p "${XDG_DATA_HOME:-$HOME/.local/share}/mise/repos"
 mise bootstrap
