@@ -1,0 +1,8 @@
+[bootstrap.repos]
+"~/.local/share/mise/repos/txq" = { url = "git@github.com:heckman/txq.git" }
+
+[dotfiles]
+"~/.config/mise/conf.d/400-txq~" = {
+    source = "~/.local/share/mise/repos/txq",
+    mode = "symlink"
+}

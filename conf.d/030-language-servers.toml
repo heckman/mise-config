@@ -1,0 +1,5 @@
+[tools]
+"github:stubbedev/shell-lsp" = "latest"
+
+uv = "latest"
+"pypi:beautysh" = "latest"

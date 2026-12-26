@@ -1,0 +1,14 @@
+# ~/.config/mise/conf.d/10-build-tools.toml
+
+[bootstrap.packages]
+
+# Native library discovery & OpenSSL headers
+pkg-config = { version = "latest", names = { macports = "pkgconfig", dnf = "pkgconf-pkg-config", pacman = "pkgconf" } }
+openssl    = { version = "latest", names = { macports = "openssl3", brew = "openssl@3", apt = "libssl-dev", dnf = "openssl-devel" } }
+
+# Linux-only C/C++ compiler toolchains (automatically skipped on macOS)
+"apt:build-essential" = "latest"
+"dnf:gcc"             = "latest"
+"dnf:gcc-c++"         = "latest"
+"dnf:make"            = "latest"
+"pacman:base-devel"   = "latest"

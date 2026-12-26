@@ -2,14 +2,13 @@
 set -eu
 
 REPO_URL="https://github.com/heckman/mise-config.git"
-CONFIG_DIR="$HOME/.config/mise"
-REPO_LINK="$HOME/repos/mise-config"
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/mise"
 
 # 1. Install mise if not already present
 export PATH="$HOME/.local/bin:$PATH"
 if ! command -v mise >/dev/null 2>&1
 then
-	curl -fsSL https://mise.run | sh
+	curl -fsSL "https://mise.run" | sh
 fi
 
 # 2. Detect OS/distro ID and lowercase it (e.g., "ubuntu", "darwin")
@@ -45,16 +44,10 @@ RAW_HOST=$(hostname -s 2>/dev/null || uname -n)
 RAW_HOST="${RAW_HOST%%.*}"
 CLEAN_HOST=$(printf '%s' "$RAW_HOST" | sed 's/\(-[0-9][0-9]*\)*$//' | tr '[:upper:]' '[:lower:]')
 
-# 4. Adopt the repo into ~/.config/mise and expose a symlink in ~/repos
+# 4. Adopt the repo into $CONFIG_DIR
 if [ ! -d "$CONFIG_DIR/.git" ]
 then
 	mise bootstrap --adopt "$REPO_URL" --skip packages,tools,task
-fi
-
-mkdir -p "$(dirname "$REPO_LINK")"
-if [ ! -e "$REPO_LINK" ] && [ ! -L "$REPO_LINK" ]
-then
-	ln -s "$CONFIG_DIR" "$REPO_LINK"
 fi
 
 # 5. Idempotently merge $DISTRO and $CLEAN_HOST into `env = [...]` in miserc.local.toml

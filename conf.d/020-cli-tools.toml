@@ -1,0 +1,29 @@
+[bootstrap.packages]
+rsync   = "latest"
+zsh     = "latest"
+eza     = "latest"
+ripgrep = "latest"
+tree    = "latest"
+direnv  = "latest"
+jq      = "latest"
+gpg     = { version = "latest", names = { brew = "gnupg", macports = "gnupg2" } }
+
+# Network, TLS & SSH (resolved via settings.system_packages.prefer)
+ca-certificates       = { version = "latest", names = { macports = "curl-ca-bundle" } }
+curl                  = "latest"
+git                   = "latest"
+
+openssh = { names = { apt = "openssh-client", dnf = "openssh-clients", pacman = "openssh" } }
+
+
+# Archive & build helpers
+tar   = "latest"
+# unzip = "latest"
+# xz    = { version = "latest", names = { apt = "xz-utils" } }
+# cmake = "latest"
+
+
+[tools]
+# For editing zsh
+# "cargo:yuys13/zshcs" = "latest"
+# "pypi:beautysh"      = "latest"

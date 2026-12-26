@@ -1,0 +1,8 @@
+[bootstrap.hooks]
+pre-packages = '''
+if ! command -v brew >/dev/null 2>&1 && [ ! -x /opt/homebrew/bin/brew ]
+then
+    BREW_URL="https://githubusercontent.com/Homebrew/install/HEAD/install.sh"
+    NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL "$BREW_URL")"
+fi
+'''

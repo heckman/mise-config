@@ -1,0 +1,32 @@
+[bootstrap.hooks]
+pre-packages = '''
+if ! command -v port >/dev/null 2>&1 && [ ! -x /opt/local/bin/port ]
+then
+    MACOS_MAJOR=$(sw_vers -productVersion | cut -d. -f1)
+    case "$MACOS_MAJOR" in
+        15) MACOS_NAME="15-Sequoia" ;;
+        14) MACOS_NAME="14-Sonoma" ;;
+        13) MACOS_NAME="13-Ventura" ;;
+        12) MACOS_NAME="12-Monterey" ;;
+        *) echo "Unsupported macOS version: $MACOS_MAJOR" >&2; exit 1 ;;
+    esac
+
+    API_URL="https://github.com/repos/macports/macports-base/releases/latest"
+    DL_PREFIX="https://github.com/macports/macports-base/releases/download/"
+
+    PKG_URL=$(curl -fsSL "$API_URL" \
+    | grep -o "${DL_PREFIX}[^\"]*MacPorts-[^\"]*-${MACOS_NAME}\.pkg" \
+    | head -n 1)
+
+    if [ -z "$PKG_URL" ]
+    then
+        echo "Could not find MacPorts .pkg for $MACOS_NAME" >&2
+        exit 1
+    fi
+
+    TMP_PKG=$(mktemp "/tmp/macports.XXXXXX.pkg")
+    curl -fsSL "$PKG_URL" -o "$TMP_PKG"
+    sudo installer -pkg "$TMP_PKG" -target /
+    rm -f "$TMP_PKG"
+fi
+'''

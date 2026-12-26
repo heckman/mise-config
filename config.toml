@@ -1,0 +1,7 @@
+[settings]
+# trusted_config_paths = ["~/repos"]
+
+[bootstrap.packages]
+zsh = "latest"
+
+[tools]

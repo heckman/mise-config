@@ -1,0 +1,2 @@
+[vars]
+repos_dir = "{{ get_env(name='MISE_DATA_DIR', default=get_env(name='XDG_DATA_HOME', default=env.HOME ~ '/.local/share') ~ '/mise') }}/repos"
