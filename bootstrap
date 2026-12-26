@@ -3,6 +3,11 @@ set -eu
 cd "$HOME"
 export MISE_YES=1
 
+if [ -t 1 ] && [ -r /dev/tty ]
+then
+	exec </dev/tty
+fi
+
 REPO_URL="https://github.com/heckman/mise-config.git"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/mise"
 
@@ -125,4 +130,5 @@ fi
 
 # 6. Run the full bootstrap (loads conf.d/*, config.toml, config.<distro>.toml, config.<host>.toml)
 mkdir -p "${XDG_DATA_HOME:-$HOME/.local/share}/mise/repos"
+mise bootstrap repos apply --yes
 mise bootstrap --yes
