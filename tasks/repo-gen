@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-#MISE description="Generate 400-repo-*.local.toml files and prune stale repo configs"
-#USAGE arg "[filename]" help="Repo list file (defaults to merging repos, repos.d/<env>; '-' for stdin)"
+# MISE description="Generate 400-repo-*.local.toml files and prune stale repo configs"
+# USAGE arg "[filename]" help="Repo list file (defaults to merging repos, repos.d/<env>; '-' for stdin)"
 """
 Put in ~/.config/mise/tasks/repo-gen to run as `mise run repo-gen`.
 Generates 100-repo-<NAME>.local.toml files in ~/.config/mise/conf.d
@@ -30,9 +30,7 @@ MISE_CONFIG_DIR = Path(
     os.environ.get("MISE_CONFIG_DIR")
     or Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "mise"
 )
-MISE_REPOS_DIR = Path(
-    os.environ.get("MISE_REPOS_DIR") or MISE_DATA_DIR / "repos"
-)
+MISE_REPOS_DIR = Path(os.environ.get("MISE_REPOS_DIR") or MISE_DATA_DIR / "repos")
 
 # Location of the repos files
 REPOS_LIST_DIR = MISE_CONFIG_DIR / "repos.d"
@@ -43,9 +41,10 @@ REPOS_LOCAL_FILE = REPOS_LIST_DIR / f"local{REPOS_EXT}"
 # Naming for generated repo-loading TOML files & conf.d symlinks
 TOML_PREFIX = "400-repo-"
 TOML_SUFFIX = ".local.toml"  # ignored by git
-DIRLINK_SUFFIX = "~"         # ignored by git
+DIRLINK_SUFFIX = "~"  # ignored by git
 DIRLINK_PRIORITY = 400
-DIRLINK_MIDFIX = '-repo-'
+DIRLINK_MIDFIX = "-repo-"
+
 
 def usage() -> None:
     prog = Path(sys.argv[0]).name
@@ -72,38 +71,46 @@ Line tokens (respecting shell quoting):
 """
     )
 
+
+import tomllib
+
+
 def resolve_active_envs() -> list[str]:
-    """Query mise for all active environments (auto_env + MISE_ENV + miserc.local.toml)."""
+    """Resolve active environments from miserc.toml, miserc.local.toml, MISE_ENV, and OS/arch."""
     envs: list[str] = []
 
-    # 1. Ask mise directly (captures auto_env macos/linux/arch + miserc.local.toml + MISE_ENV)
-    res = subprocess.run(
-        ["mise", "config", "--json"],
-        capture_output=True,
-        text=True,
-    )
-    if res.returncode == 0 and res.stdout.strip():
-        try:
-            cfg = json.loads(res.stdout)
-            raw_env = cfg.get("env") or cfg.get("settings", {}).get("env")
-            if isinstance(raw_env, list):
-                envs.extend(str(e) for e in raw_env if e)
-            elif isinstance(raw_env, str) and raw_env:
-                envs.extend(e.strip() for e in raw_env.split(",") if e.strip())
-        except json.JSONDecodeError:
-            pass
+    # 1. Read env = [...] directly from miserc.toml and miserc.local.toml
+    for rc_name in ("miserc.toml", "miserc.local.toml"):
+        rc_path = MISE_CONFIG_DIR / rc_name
+        if rc_path.is_file():
+            try:
+                data = tomllib.loads(rc_path.read_text(encoding="utf-8"))
+                raw_env = data.get("env", [])
+                if isinstance(raw_env, list):
+                    envs.extend(str(e) for e in raw_env if e)
+                elif isinstance(raw_env, str) and raw_env:
+                    envs.extend(e.strip() for e in raw_env.split(",") if e.strip())
+            except Exception as err:
+                print(f"WARNING: could not parse {rc_name}: {err}", file=sys.stderr)
 
-    # 2. Also merge MISE_ENV from process environment if present
+    # 2. Merge MISE_ENV from process environment (populated when run via `mise run repo-gen`)
     env_var = os.environ.get("MISE_ENV", "").strip()
     if env_var:
         envs.extend(e.strip() for e in env_var.split(",") if e.strip())
 
-    # 3. Guarantee baseline OS tokens (macos/darwin vs linux) even before auto_env runs
+    # 3. Guarantee baseline OS/arch tokens matching mise's auto_env conventions
     sys_name = platform.system().lower()
+    machine = platform.machine().lower()
+    arch = (
+        "arm64"
+        if machine in ("arm64", "aarch64")
+        else ("x64" if machine in ("x86_64", "amd64") else machine)
+    )
+
     if sys_name == "darwin":
-        envs.extend(["macos", "darwin"])
+        envs.extend(["macos", "darwin", f"macos-{arch}"])
     elif sys_name == "linux":
-        envs.append("linux")
+        envs.extend(["linux", f"linux-{arch}"])
 
     # Deduplicate while preserving order
     seen: set[str] = set()
@@ -114,9 +121,11 @@ def resolve_active_envs() -> list[str]:
             ordered.append(e)
     return ordered
 
+
 def toml_str(val: str) -> str:
     escaped = val.replace("\\", "\\\\").replace('"', '\\"')
     return f'"{escaped}"'
+
 
 def parse_line(
     raw_line: str,
@@ -196,6 +205,7 @@ def parse_line(
 
     entries[repo_name] = (repo_path, repo_url, source, priority)
 
+
 def write_and_prune(entries: dict[str, tuple[Path, str, Path, int]]) -> None:
     conf_d = MISE_CONFIG_DIR / "conf.d"
     conf_d.mkdir(parents=True, exist_ok=True)
@@ -228,6 +238,7 @@ def write_and_prune(entries: dict[str, tuple[Path, str, Path, int]]) -> None:
         if link.is_symlink() and link not in active_links:
             print(f"Pruning stale dirlink: {link.name}", file=sys.stderr)
             link.unlink(missing_ok=True)
+
 
 def main() -> int:
     arg = sys.argv[1] if len(sys.argv) > 1 else ""
@@ -276,6 +287,7 @@ def main() -> int:
 
     write_and_prune(entries)
     return 0
+
 
 if __name__ == "__main__":
     raise SystemExit(main())
