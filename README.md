@@ -33,7 +33,7 @@ Self-bootstrapping `mise` configuration that automatically detects the machine's
 
 ### Public Repo (One-Line Install)
 ```sh
-curl -fsSL https://githubusercontent.com/heckman/mise-config/main/bootstrap.sh | sh
+curl -fsSL https://raw.githubusercontent.com/heckman/mise-config/main/bootstrap | sh
 ```
 
 ### Updating an Existing Machine

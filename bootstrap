@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-REPO_URL="https://github.com<your-user>/mise-config.git"
+REPO_URL="https://github.com/heckman/mise-config.git"
 CONFIG_DIR="$HOME/.config/mise"
 REPO_LINK="$HOME/repos/mise-config"
 
