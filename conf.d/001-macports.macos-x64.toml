@@ -11,7 +11,7 @@ then
         *) echo "Unsupported macOS version: $MACOS_MAJOR" >&2; exit 1 ;;
     esac
 
-    API_URL="https://github.com/repos/macports/macports-base/releases/latest"
+    API_URL="https://api.github.com/repos/macports/macports-base/releases/latest"
     DL_PREFIX="https://github.com/macports/macports-base/releases/download/"
 
     PKG_URL=$(curl -fsSL "$API_URL" \
