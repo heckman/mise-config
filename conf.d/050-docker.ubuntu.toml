@@ -16,4 +16,4 @@ state = "running"
 enabled = true
 
 [tasks.bootstrap]
-run = "sudo usermod -aG docker $USER"
+run = "id -nG \"$USER\" | grep -qw docker || sudo usermod -aG docker \"$USER\""
