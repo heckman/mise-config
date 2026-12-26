@@ -45,7 +45,6 @@ then
 		| awk -F'*' '/^ *\*/ {print $2}' \
 		| sed -e 's/^ *Label: //' -e 's/^ *//' \
 		| sort -V \
-
 		| tail -n 1 || true)
 	if [ -n "$CLT_PKG" ]
 	then
