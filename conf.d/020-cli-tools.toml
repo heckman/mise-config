@@ -4,26 +4,24 @@
 # all the bells and whistles like completions and man pages
 
 [bootstrap.packages]
-
-rsync   = "latest"
-eza     = "latest"
+rsync = "latest"
+eza = "latest"
 ripgrep = "latest"
-tree    = "latest"
-direnv  = "latest"
-jq      = "latest"
-gpg     = { version = "latest", names = { brew = "gnupg", macports = "gnupg2" } }
+tree = "latest"
+direnv = "latest"
+jq = "latest"
+gpg = { version = "latest", names = { brew = "gnupg", macports = "gnupg2" } }
 
 # Network, TLS & SSH
-ca-certificates       = { version = "latest", names = { macports = "curl-ca-bundle" } }
-curl                  = "latest"
-git                   = "latest"
+ca-certificates = { version = "latest", names = { macports = "curl-ca-bundle" } }
+curl = "latest"
+# git                   = "latest"
 openssh = { version = "latest", names = { apt = "openssh-client", dnf = "openssh-clients", pacman = "openssh" } }
 
 # Archive & build helpers
-tar   = "latest"
+# tar   = "latest"
 unzip = "latest"
-xz    = { version = "latest", names = { apt = "xz-utils" } }
-
+xz = { version = "latest", names = { apt = "xz-utils" } }
 
 # homebrew & macports install mikefarah/yq (go), not kislyuk/yq (python)
 yq = { version = "latest", env = "macos" }

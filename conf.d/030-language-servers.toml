@@ -1,14 +1,16 @@
 [tools]
-uv = "latest"
-"pypi:beautysh" = "latest"  # for formatting Zsh
-
+# uv = "latest"
+# "pypi:beautysh" = "latest"  # for formatting Zsh
+shfmt = "latest"  # for formatting Zsh
 # shell-lsp is out language server for Zsh
 #
 # Prebuilt binary on Linux (both x64 and arm64) and ARM Mac
-"github:stubbedev/shell-lsp" = [
-  { version = "latest", os = ["linux"] },
-  { version = "latest", os = ["macos"], arch = ["arm64"] },
-]
+# "github:stubbedev/shell-lsp" = [
+# { version = "latest", os = ["linux"] },
+# { version = "latest", os = ["macos"], arch = ["arm64"] },
+# ]
+
+"aqua:ewhauser/shuck" = "latest"
 
 # Build from source via Go on Intel Mac only
 go = { version = "latest", os = ["macos"], arch = ["x64"] }
