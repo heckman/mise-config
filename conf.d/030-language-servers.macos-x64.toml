@@ -1,0 +1,13 @@
+[env]
+_.path = ["~/.cargo/bin"]
+
+[bootstrap.hooks]
+pre-tools = """
+if ! command -v rustup >/dev/null 2>&1
+then
+  curl --proto '=https' --tlsv1.2 -sSf https://rustup.rs | sh -s -- -y --no-modify-path
+fi
+"""
+
+[tools]
+"cargo:shuck-cli" = "latest"

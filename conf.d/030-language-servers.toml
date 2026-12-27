@@ -1,5 +1,5 @@
 [tools]
-uv = "latest"
+# uv = "latest"
 
 # "pypi:beautysh" = "latest"  # for formatting Zsh
 # shfmt = "latest"  # for formatting Zsh
@@ -11,8 +11,7 @@ uv = "latest"
 # { version = "latest", os = ["macos"], arch = ["arm64"] },
 # ]
 
-"aqua:ewhauser/shuck" = { version = "latest", os = ["linux", "macos/arm64"] }
-"pypi:shuck-cli" = { version = "latest", os = ["macos/x64"] }
+"aqua:ewhauser/shuck" = "latest"
 
 # Build from source via Go on Intel Mac only
 # go = { version = "latest", os = ["macos"], arch = ["x64"] }
