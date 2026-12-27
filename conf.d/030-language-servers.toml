@@ -11,7 +11,7 @@
 # { version = "latest", os = ["macos"], arch = ["arm64"] },
 # ]
 
-"aqua:ewhauser/shuck" = "latest"
+"aqua:ewhauser/shuck" = { version = "latest", os = ["macos/arm64", "linux"] }
 
 # Build from source via Go on Intel Mac only
 # go = { version = "latest", os = ["macos"], arch = ["x64"] }
