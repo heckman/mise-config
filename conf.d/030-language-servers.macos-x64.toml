@@ -10,5 +10,6 @@ fi
 """
 
 [tools]
+"aqua:ewhauser/shuck" = []
 "github:cargo-bins/cargo-binstall" = "latest"
 "cargo:shuck-cli" = "latest"
