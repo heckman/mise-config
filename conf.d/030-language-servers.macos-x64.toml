@@ -1,3 +1,7 @@
+#
+# Unfortunately, we'll have to compile shuck from rust
+# which means first, we make sure rust is installed
+#
 [env]
 _.path = ["~/.cargo/bin"]
 
