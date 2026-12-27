@@ -10,4 +10,5 @@ fi
 """
 
 [tools]
+"github:cargo-bins/cargo-binstall" = "latest"
 "cargo:shuck-cli" = "latest"
